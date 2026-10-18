@@ -142,22 +142,16 @@ export default function ProductsPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setFormProduct(null)}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 focus:outline-none focus:ring-4 focus:ring-emerald-500/20"
-        >
-          <Plus size={18} />
-          Add product
-        </button>
+
         
 <div className="flex flex-wrap items-center gap-2">
+
   <button
     type="button"
     onClick={() => exportProducts(filteredProducts, "xlsx")}
     className="inline-flex items-center gap-2 rounded-xl border
       border-slate-200 px-4 py-2.5 text-sm font-medium
-      hover:bg-slate-50 dark:border-slate-700
+      hover:bg-slate-50 dark:border-slate-700 dark:text-amber-50
       dark:hover:bg-slate-800"
   >
     <Download size={16} />
@@ -169,7 +163,7 @@ export default function ProductsPage() {
     onClick={() => exportProducts(filteredProducts, "csv")}
     className="inline-flex items-center gap-2 rounded-xl border
       border-slate-200 px-4 py-2.5 text-sm font-medium
-      hover:bg-slate-50 dark:border-slate-700
+      hover:bg-slate-50 dark:border-slate-700 dark:text-amber-50
       dark:hover:bg-slate-800"
   >
     <FileSpreadsheet size={16} />
@@ -181,7 +175,7 @@ export default function ProductsPage() {
     onClick={downloadProductTemplate}
     className="inline-flex items-center gap-2 rounded-xl border
       border-slate-200 px-4 py-2.5 text-sm font-medium
-      hover:bg-slate-50 dark:border-slate-700
+      hover:bg-slate-50 dark:border-slate-700 dark:text-amber-50
       dark:hover:bg-slate-800"
   >
     <Download size={16} />
@@ -198,6 +192,14 @@ export default function ProductsPage() {
     <FileUp size={16} />
     Bulk Import
   </button>
+            <button
+          type="button"
+          onClick={() => setFormProduct(null)}
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 focus:outline-none focus:ring-4 focus:ring-emerald-500/20"
+        >
+          <Plus size={16} />
+          Add product
+        </button>
 </div>
 
       </div>

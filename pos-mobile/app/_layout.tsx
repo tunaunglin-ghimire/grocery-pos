@@ -1,4 +1,5 @@
 import { Stack } from "expo-router";
+import "../global.css";
 
 export default function RootLayout() {
   return (
@@ -7,7 +8,7 @@ export default function RootLayout() {
       <Stack.Screen name="(tabs)" />
       <Stack.Screen
         name="products/[id]"
-        options={{ headerShown: true, title: "Product" }}
+        options={{ headerShown: false, title: "Product" }}
       />
     </Stack>
   );

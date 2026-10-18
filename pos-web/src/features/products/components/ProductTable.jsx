@@ -54,6 +54,7 @@ export default function ProductTable({ products, onEdit, onDelete }) {
             <th className="px-5 py-4 font-semibold">Barcode</th>
             <th className="px-5 py-4 font-semibold">Cost price</th>
             <th className="px-5 py-4 font-semibold">Selling price</th>
+            <th className="px-5 py-4 font-semibold">Profit</th>
             <th className="px-5 py-4 font-semibold">Stock</th>
             <th className="px-5 py-4 font-semibold">Status</th>
             <th className="px-5 py-4 text-right font-semibold">Actions</th>
@@ -126,9 +127,15 @@ export default function ProductTable({ products, onEdit, onDelete }) {
                   {formatMMK(product.sellingPrice)}
                 </td>
 
+                <td className="whitespace-nowrap px-5 py-4 font-semibold text-gray-900 dark:text-white">
+                  {formatMMK(-product.costPrice- product.sellingPrice)}
+                </td>
+
                 <td className="whitespace-nowrap px-5 py-4 text-gray-600 dark:text-gray-300">
                   {stock.toLocaleString()}
                 </td>
+
+
 
                 <td className="px-5 py-4">
                   <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${statusClass}`}>

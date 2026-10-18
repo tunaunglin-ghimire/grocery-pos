@@ -43,6 +43,14 @@ public class Product {
     @Column(nullable = false,precision = 12, scale = 3)
     private  BigDecimal stockQuantity;
 
+    @Column(
+            name = "minimum_stock_quantity",
+            precision = 12,
+            scale = 3,
+            nullable = false
+    )
+    private BigDecimal minimumStockQuantity = BigDecimal.ZERO;
+
     @Column(length = 500)
     private String imageUrl;
 

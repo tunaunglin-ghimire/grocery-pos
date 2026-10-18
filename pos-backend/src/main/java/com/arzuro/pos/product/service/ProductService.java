@@ -158,7 +158,6 @@ public class ProductService {
         product.setSellingPrice(request.sellingPrice());
         product.setStockQuantity(request.stockQuantity());
         product.setImageUrl(normalizeText(request.imageUrl()));
-
     }
 
     private String normalizeBarcode(String barcode) {

@@ -7,7 +7,7 @@ if (!baseURL) {
 }
 
 export const apiClient = axios.create({
-  baseURL: baseURL || "http://192.168.0.198:8080/api",
+  baseURL: baseURL || "http://192.168.0.196:8080/api",
   timeout: 10000,
   headers: {
     "Content-Type": "application/json",

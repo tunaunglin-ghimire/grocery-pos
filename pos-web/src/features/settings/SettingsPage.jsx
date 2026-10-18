@@ -14,21 +14,36 @@ import {
   Moon,
   Monitor,
   ChevronRight,
+  LoaderCircle,
 } from "lucide-react";
-import { useTheme } from "../../app/ThemeContext";
 
-const defaultSettings = {
+import { useTheme } from "../../app/ThemeContext";
+import {
+  getStoreSettings,
+  updateStoreSettings,
+  getMyProfile,
+  updateMyProfile,
+} from "../../services/settingsService";
+
+const defaultStore = {
   storeName: "My Grocery Store",
   storePhone: "",
   storeAddress: "",
   currency: "MMK",
-  adminName: "Store Admin",
-  adminEmail: "",
   receiptFooter: "Thank you for shopping with us!",
   taxEnabled: false,
   taxRate: "0",
   defaultPayment: "CASH",
   lowStockThreshold: "5",
+};
+
+const defaultProfile = {
+  name: "",
+  email: "",
+  phoneNumber: "",
+};
+
+const defaultPreferences = {
   stockAlerts: true,
   soundAlerts: false,
   compactTables: false,
@@ -44,15 +59,24 @@ const sections = [
   { id: "data", label: "Data & backup", icon: Database },
 ];
 
-function loadSettings() {
+function loadPreferences() {
   try {
     const saved = localStorage.getItem("pos-settings");
 
-    return saved
-      ? { ...defaultSettings, ...JSON.parse(saved) }
-      : defaultSettings;
+    if (!saved) return defaultPreferences;
+
+    const parsed = JSON.parse(saved);
+
+    // Only restore browser-specific preferences.
+    // Store and account information must come from the backend.
+    return {
+      ...defaultPreferences,
+      stockAlerts: parsed.stockAlerts ?? defaultPreferences.stockAlerts,
+      soundAlerts: parsed.soundAlerts ?? defaultPreferences.soundAlerts,
+      compactTables: parsed.compactTables ?? defaultPreferences.compactTables,
+    };
   } catch {
-    return defaultSettings;
+    return defaultPreferences;
   }
 }
 
@@ -62,11 +86,13 @@ function Field({ label, hint, children }) {
       <span className="text-sm font-medium text-gray-700 dark:text-gray-200">
         {label}
       </span>
+
       {hint && (
         <span className="mt-1 block text-xs text-gray-500 dark:text-gray-400">
           {hint}
         </span>
       )}
+
       <div className="mt-2">{children}</div>
     </label>
   );
@@ -120,12 +146,106 @@ function SectionHeading({ title, description }) {
   );
 }
 
+function getErrorMessage(error) {
+  const data = error?.response?.data;
+
+  if (typeof data === "string" && data.trim()) {
+    return data;
+  }
+
+  if (data?.message) {
+    return data.message;
+  }
+
+  if (data?.detail) {
+    return data.detail;
+  }
+
+  if (error?.response?.status === 401) {
+    return "Your session has expired. Please sign in again.";
+  }
+
+  if (error?.response?.status === 403) {
+    return "You do not have permission to perform this action.";
+  }
+
+  if (!error?.response) {
+    return "Cannot connect to the backend. Check that the server is running.";
+  }
+
+  return "The request failed. Check the backend logs and try again.";
+}
+
 export default function SettingsPage() {
   const { theme, setTheme } = useTheme();
-  const [settings, setSettings] = useState(loadSettings);
+
+  const [store, setStore] = useState({ ...defaultStore });
+  const [profile, setProfile] = useState({ ...defaultProfile });
+  const [preferences, setPreferences] = useState(loadPreferences);
+
   const [activeSection, setActiveSection] = useState("appearance");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [storageError, setStorageError] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+  const [loadError, setLoadError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadData() {
+      setLoading(true);
+      setLoadError("");
+
+      const [storeResult, profileResult] = await Promise.allSettled([
+        getStoreSettings(),
+        getMyProfile(),
+      ]);
+
+      if (!active) return;
+
+      const errors = [];
+
+      if (storeResult.status === "fulfilled") {
+        const data = storeResult.value ?? {};
+
+        setStore({
+          ...defaultStore,
+          ...data,
+          taxRate: String(data.taxRate ?? defaultStore.taxRate),
+          lowStockThreshold: String(
+            data.lowStockThreshold ?? defaultStore.lowStockThreshold
+          ),
+        });
+      } else {
+        errors.push(`Store settings: ${getErrorMessage(storeResult.reason)}`);
+      }
+
+      if (profileResult.status === "fulfilled") {
+        const data = profileResult.value ?? {};
+
+        setProfile({
+          name: data.name ?? "",
+          email: data.email ?? "",
+          phoneNumber: data.phoneNumber ?? "",
+        });
+      } else {
+        errors.push(`Account profile: ${getErrorMessage(profileResult.reason)}`);
+      }
+
+      if (errors.length > 0) {
+        setLoadError(errors.join(" "));
+      }
+
+      setLoading(false);
+    }
+
+    loadData();
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!saved) return;
@@ -134,39 +254,105 @@ export default function SettingsPage() {
     return () => window.clearTimeout(timer);
   }, [saved]);
 
-  function updateSetting(key, value) {
-    setSettings((current) => ({ ...current, [key]: value }));
+  function updateStore(key, value) {
+    setStore((current) => ({ ...current, [key]: value }));
     setSaved(false);
+    setErrorMessage("");
   }
 
-  function saveSettings(event) {
+  function updateProfile(key, value) {
+    setProfile((current) => ({ ...current, [key]: value }));
+    setSaved(false);
+    setErrorMessage("");
+  }
+
+  function updatePreference(key, value) {
+    setPreferences((current) => ({ ...current, [key]: value }));
+    setSaved(false);
+    setErrorMessage("");
+  }
+
+  function saveBrowserPreferences() {
+    localStorage.setItem("pos-settings", JSON.stringify(preferences));
+  }
+
+  async function saveSettings(event) {
     event.preventDefault();
 
+    setSaving(true);
+    setSaved(false);
+    setErrorMessage("");
+
     try {
-      localStorage.setItem("pos-settings", JSON.stringify(settings));
-      setStorageError("");
+      if (
+        ["store", "sales", "inventory"].includes(activeSection)
+      ) {
+        const payload = {
+          storeName: store.storeName.trim(),
+          storePhone: store.storePhone.trim(),
+          storeAddress: store.storeAddress.trim(),
+          currency: store.currency,
+          receiptFooter: store.receiptFooter,
+          taxEnabled: store.taxEnabled,
+          taxRate: Number(store.taxRate || 0),
+          defaultPayment: store.defaultPayment,
+          lowStockThreshold: Number(store.lowStockThreshold || 0),
+        };
+
+        const updated = await updateStoreSettings(payload);
+
+        setStore((current) => ({
+          ...current,
+          ...updated,
+          taxRate: String(updated.taxRate ?? payload.taxRate),
+          lowStockThreshold: String(
+            updated.lowStockThreshold ?? payload.lowStockThreshold
+          ),
+        }));
+      } else if (activeSection === "account") {
+        const payload = {
+          name: profile.name.trim(),
+          email: profile.email.trim(),
+          phoneNumber: profile.phoneNumber.trim(),
+        };
+
+        const updated = await updateMyProfile(payload);
+
+        setProfile({
+          name: updated.name ?? payload.name,
+          email: updated.email ?? payload.email,
+          phoneNumber: updated.phoneNumber ?? payload.phoneNumber,
+        });
+      } else {
+        saveBrowserPreferences();
+      }
+
       setSaved(true);
-    } catch {
-      setStorageError(
-        "Settings could not be saved in this browser. Check your browser storage settings."
-      );
+    } catch (error) {
+      console.error("Failed to save settings:", error);
+      setErrorMessage(getErrorMessage(error));
+    } finally {
+      setSaving(false);
     }
   }
 
   function resetSettings() {
-    if (!window.confirm("Reset store and preference settings to defaults?")) {
+    if (
+      !window.confirm(
+        "Reset browser preferences only? Store and account details in the database will not be changed."
+      )
+    ) {
       return;
     }
 
-    setSettings({ ...defaultSettings });
-    setTheme("light");
-
     try {
+      setPreferences({ ...defaultPreferences });
+      setTheme("light");
       localStorage.removeItem("pos-settings");
-      setStorageError("");
-      setSaved(false);
+      setErrorMessage("");
+      setSaved(true);
     } catch {
-      setStorageError("Unable to reset saved browser settings.");
+      setErrorMessage("Unable to reset browser preferences.");
     }
   }
 
@@ -178,13 +364,36 @@ export default function SettingsPage() {
         <p className="text-sm font-medium text-emerald-700 dark:text-emerald-400">
           Preferences
         </p>
+
         <h1 className="mt-1 text-2xl font-bold tracking-tight text-gray-900 dark:text-white sm:text-3xl">
           Settings
         </h1>
+
         <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
           Customize your store, checkout experience, and application.
         </p>
       </div>
+
+      {loading && (
+        <div className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white p-4 text-sm text-gray-600 dark:border-gray-800 dark:bg-gray-950 dark:text-gray-300">
+          <LoaderCircle size={18} className="animate-spin" />
+          Loading store and account settings...
+        </div>
+      )}
+
+      {!loading && loadError && (
+        <div
+          role="alert"
+          className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200"
+        >
+          <p className="font-semibold">Some settings could not be loaded.</p>
+          <p className="mt-1">{loadError}</p>
+          <p className="mt-2">
+            Check your API endpoints and login session before saving these
+            fields. The displayed defaults may not represent your database.
+          </p>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
         <aside className="rounded-2xl border border-gray-200 bg-white p-3 shadow-sm dark:border-gray-800 dark:bg-gray-950">
@@ -207,7 +416,10 @@ export default function SettingsPage() {
                 <Icon size={18} />
                 <span>{label}</span>
                 {activeSection === id && (
-                  <ChevronRight size={16} className="ml-auto hidden lg:block" />
+                  <ChevronRight
+                    size={16}
+                    className="ml-auto hidden lg:block"
+                  />
                 )}
               </button>
             ))}
@@ -215,10 +427,11 @@ export default function SettingsPage() {
 
           <div className="mt-4 hidden rounded-xl bg-gray-50 p-3 dark:bg-gray-900 lg:block">
             <p className="text-xs font-medium text-gray-700 dark:text-gray-200">
-              Local preferences
+              Storage information
             </p>
             <p className="mt-1 text-xs leading-5 text-gray-500 dark:text-gray-400">
-              Most settings on this page are stored in this browser, not synced to other devices.
+              Store and account information is saved on the server. Appearance
+              and device preferences are stored in this browser.
             </p>
           </div>
         </aside>
@@ -227,12 +440,12 @@ export default function SettingsPage() {
           onSubmit={saveSettings}
           className="min-w-0 rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-950"
         >
-          <div className="p-5 sm:p-7">
+          <div className="space-y-6 p-5 sm:p-7">
             {activeSection === "appearance" && (
               <div className="space-y-6">
                 <SectionHeading
                   title="Appearance"
-                  description="Choose how Grocery POS looks on your device."
+                  description="Choose how Grocery POS looks on this device."
                 />
 
                 <div>
@@ -240,7 +453,7 @@ export default function SettingsPage() {
                     Color theme
                   </p>
                   <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                    Select a theme for the entire application.
+                    Select a theme for the application.
                   </p>
 
                   <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -252,7 +465,10 @@ export default function SettingsPage() {
                       <button
                         key={id}
                         type="button"
-                        onClick={() => setTheme(id)}
+                        onClick={() => {
+                          setTheme(id);
+                          setSaved(false);
+                        }}
                         aria-pressed={theme === id}
                         className={`rounded-xl border p-4 text-left transition ${
                           theme === id
@@ -270,7 +486,10 @@ export default function SettingsPage() {
                             }
                           />
                           {theme === id && (
-                            <Check size={17} className="text-emerald-700 dark:text-emerald-300" />
+                            <Check
+                              size={17}
+                              className="text-emerald-700 dark:text-emerald-300"
+                            />
                           )}
                         </div>
                         <p className="mt-4 text-sm font-semibold text-gray-900 dark:text-white">
@@ -292,8 +511,10 @@ export default function SettingsPage() {
                   <Toggle
                     title="Compact tables"
                     description="Use tighter spacing in product and sales tables."
-                    checked={settings.compactTables}
-                    onChange={(value) => updateSetting("compactTables", value)}
+                    checked={preferences.compactTables}
+                    onChange={(value) =>
+                      updatePreference("compactTables", value)
+                    }
                   />
                 </div>
               </div>
@@ -303,7 +524,7 @@ export default function SettingsPage() {
               <div className="space-y-6">
                 <SectionHeading
                   title="Store profile"
-                  description="Manage the information associated with your grocery store."
+                  description="Manage the information shared by your store devices."
                 />
 
                 <Field label="Store name" hint="Shown in your dashboard and store documents.">
@@ -311,8 +532,8 @@ export default function SettingsPage() {
                     required
                     maxLength={100}
                     className={inputClass}
-                    value={settings.storeName}
-                    onChange={(e) => updateSetting("storeName", e.target.value)}
+                    value={store.storeName}
+                    onChange={(e) => updateStore("storeName", e.target.value)}
                     placeholder="My Grocery Store"
                   />
                 </Field>
@@ -320,9 +541,10 @@ export default function SettingsPage() {
                 <div className="grid gap-5 sm:grid-cols-2">
                   <Field label="Phone number">
                     <input
+                      maxLength={30}
                       className={inputClass}
-                      value={settings.storePhone}
-                      onChange={(e) => updateSetting("storePhone", e.target.value)}
+                      value={store.storePhone}
+                      onChange={(e) => updateStore("storePhone", e.target.value)}
                       placeholder="09..."
                     />
                   </Field>
@@ -330,8 +552,8 @@ export default function SettingsPage() {
                   <Field label="Currency">
                     <select
                       className={inputClass}
-                      value={settings.currency}
-                      onChange={(e) => updateSetting("currency", e.target.value)}
+                      value={store.currency}
+                      onChange={(e) => updateStore("currency", e.target.value)}
                     >
                       <option value="MMK">MMK — Myanmar Kyat</option>
                       <option value="USD">USD — US Dollar</option>
@@ -343,16 +565,20 @@ export default function SettingsPage() {
                 <Field label="Store address">
                   <textarea
                     rows={3}
+                    maxLength={500}
                     className={inputClass}
-                    value={settings.storeAddress}
-                    onChange={(e) => updateSetting("storeAddress", e.target.value)}
+                    value={store.storeAddress}
+                    onChange={(e) =>
+                      updateStore("storeAddress", e.target.value)
+                    }
                     placeholder="Street, township, city"
                   />
                 </Field>
 
-                <div className="rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-800 dark:bg-amber-950 dark:text-amber-200">
-                  These details are saved locally for now. We will connect them to the backend so all store devices share the same profile.
-                </div>
+                <p className="text-xs leading-5 text-gray-500 dark:text-gray-400">
+                  These details are loaded from and saved to your backend
+                  database.
+                </p>
               </div>
             )}
 
@@ -360,39 +586,69 @@ export default function SettingsPage() {
               <div className="space-y-6">
                 <SectionHeading
                   title="My account"
-                  description="Customize the display information for the current user."
+                  description="Update the profile of the currently authenticated user."
                 />
 
                 <Field label="Display name">
                   <input
                     required
-                    maxLength={100}
+                    maxLength={50}
                     className={inputClass}
-                    value={settings.adminName}
-                    onChange={(e) => updateSetting("adminName", e.target.value)}
-                    placeholder="Store Admin"
+                    value={profile.name}
+                    onChange={(e) => updateProfile("name", e.target.value)}
+                    placeholder="Your name"
                   />
                 </Field>
 
-                <Field label="Email address" hint="For account and notification settings.">
+                <Field label="Username" hint="Your login username is not changed here.">
                   <input
+                    disabled
+                    className={`${inputClass} cursor-not-allowed opacity-70`}
+                    value={profile.userName ?? ""}
+                    placeholder="Loaded from your account"
+                  />
+                </Field>
+
+                <Field label="Email address">
+                  <input
+                    required
                     type="email"
+                    maxLength={50}
                     className={inputClass}
-                    value={settings.adminEmail}
-                    onChange={(e) => updateSetting("adminEmail", e.target.value)}
-                    placeholder="admin@example.com"
+                    value={profile.email}
+                    onChange={(e) => updateProfile("email", e.target.value)}
+                    placeholder="you@example.com"
+                  />
+                </Field>
+
+                <Field label="Phone number">
+                  <input
+                    required
+                    type="tel"
+                    maxLength={11}
+                    className={inputClass}
+                    value={profile.phoneNumber}
+                    onChange={(e) =>
+                      updateProfile("phoneNumber", e.target.value)
+                    }
+                    placeholder="09..."
                   />
                 </Field>
 
                 <div className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
                   <div className="flex items-start gap-3">
-                    <ShieldCheck size={20} className="mt-0.5 text-emerald-700 dark:text-emerald-400" />
+                    <ShieldCheck
+                      size={20}
+                      className="mt-0.5 text-emerald-700 dark:text-emerald-400"
+                    />
                     <div>
                       <p className="text-sm font-medium text-gray-800 dark:text-gray-100">
                         Password and login security
                       </p>
                       <p className="mt-1 text-xs leading-5 text-gray-500 dark:text-gray-400">
-                        Password changes are not enabled yet. We’ll implement them through an authenticated backend endpoint rather than storing passwords in the browser.
+                        Password changes should use a dedicated authenticated
+                        backend endpoint. Never store passwords in browser
+                        settings.
                       </p>
                     </div>
                   </div>
@@ -410,8 +666,10 @@ export default function SettingsPage() {
                 <Field label="Default payment method">
                   <select
                     className={inputClass}
-                    value={settings.defaultPayment}
-                    onChange={(e) => updateSetting("defaultPayment", e.target.value)}
+                    value={store.defaultPayment}
+                    onChange={(e) =>
+                      updateStore("defaultPayment", e.target.value)
+                    }
                   >
                     <option value="CASH">Cash</option>
                     <option value="MOBILE_PAY">Mobile payment</option>
@@ -424,8 +682,10 @@ export default function SettingsPage() {
                     rows={3}
                     maxLength={250}
                     className={inputClass}
-                    value={settings.receiptFooter}
-                    onChange={(e) => updateSetting("receiptFooter", e.target.value)}
+                    value={store.receiptFooter}
+                    onChange={(e) =>
+                      updateStore("receiptFooter", e.target.value)
+                    }
                     placeholder="Thank you for shopping with us!"
                   />
                 </Field>
@@ -433,22 +693,25 @@ export default function SettingsPage() {
                 <div className="border-t border-gray-100 pt-4 dark:border-gray-800">
                   <Toggle
                     title="Enable tax"
-                    description="Turn on tax configuration for future checkout calculations."
-                    checked={settings.taxEnabled}
-                    onChange={(value) => updateSetting("taxEnabled", value)}
+                    description="Enable tax configuration for checkout calculations."
+                    checked={store.taxEnabled}
+                    onChange={(value) => updateStore("taxEnabled", value)}
                   />
 
-                  {settings.taxEnabled && (
+                  {store.taxEnabled && (
                     <div className="mt-3 max-w-xs">
-                      <Field label="Tax rate (%)" hint="Confirm the applicable rate for your business before using it.">
+                      <Field label="Tax rate (%)">
                         <input
                           type="number"
                           min="0"
                           max="100"
                           step="0.01"
+                          required
                           className={inputClass}
-                          value={settings.taxRate}
-                          onChange={(e) => updateSetting("taxRate", e.target.value)}
+                          value={store.taxRate}
+                          onChange={(e) =>
+                            updateStore("taxRate", e.target.value)
+                          }
                         />
                       </Field>
                     </div>
@@ -456,7 +719,9 @@ export default function SettingsPage() {
                 </div>
 
                 <p className="text-xs leading-5 text-gray-500 dark:text-gray-400">
-                  These are saved preferences only. Tax and receipt settings will not affect actual sales until checkout and receipt generation use them.
+                  These settings are stored on the server. Tax and receipt
+                  settings affect actual checkout only after the sales and
+                  receipt code uses them.
                 </p>
               </div>
             )}
@@ -465,36 +730,51 @@ export default function SettingsPage() {
               <div className="space-y-6">
                 <SectionHeading
                   title="Inventory & alerts"
-                  description="Choose how the POS should help you monitor stock."
+                  description="Configure stock monitoring for your store."
                 />
 
-                <Field label="Low-stock threshold" hint="Products at or below this quantity should be flagged for review.">
+                <Field
+                  label="Low-stock threshold"
+                  hint="Products at or below this quantity should be flagged."
+                >
                   <input
                     type="number"
                     min="0"
+                    max="100000"
                     step="1"
                     required
                     className={inputClass}
-                    value={settings.lowStockThreshold}
-                    onChange={(e) => updateSetting("lowStockThreshold", e.target.value)}
+                    value={store.lowStockThreshold}
+                    onChange={(e) =>
+                      updateStore("lowStockThreshold", e.target.value)
+                    }
                   />
                 </Field>
 
                 <div className="divide-y divide-gray-100 dark:divide-gray-800">
                   <Toggle
                     title="Low-stock alerts"
-                    description="Show warnings for products that need restocking."
-                    checked={settings.stockAlerts}
-                    onChange={(value) => updateSetting("stockAlerts", value)}
+                    description="Preference for showing warnings about products that need restocking."
+                    checked={preferences.stockAlerts}
+                    onChange={(value) =>
+                      updatePreference("stockAlerts", value)
+                    }
                   />
 
                   <Toggle
                     title="Sound alerts"
                     description="Preference for future checkout and inventory sounds."
-                    checked={settings.soundAlerts}
-                    onChange={(value) => updateSetting("soundAlerts", value)}
+                    checked={preferences.soundAlerts}
+                    onChange={(value) =>
+                      updatePreference("soundAlerts", value)
+                    }
                   />
                 </div>
+
+                <p className="text-xs leading-5 text-gray-500 dark:text-gray-400">
+                  The threshold is shared through the backend. Alert display
+                  and sound preferences are specific to this browser.
+                </p>
               </div>
             )}
 
@@ -506,12 +786,17 @@ export default function SettingsPage() {
                 />
 
                 <div className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
-                  <ShieldCheck className="text-emerald-700 dark:text-emerald-400" size={24} />
+                  <ShieldCheck
+                    className="text-emerald-700 dark:text-emerald-400"
+                    size={24}
+                  />
                   <h3 className="mt-3 text-sm font-semibold text-gray-900 dark:text-white">
                     Account authentication
                   </h3>
                   <p className="mt-2 text-sm leading-6 text-gray-500 dark:text-gray-400">
-                    Connect login, role-based permissions, and password management to Spring Boot before deploying the POS for real employees.
+                    The current profile uses your authenticated backend
+                    session. Ensure Spring Security protects account updates
+                    and administrative endpoints.
                   </p>
                 </div>
 
@@ -520,7 +805,8 @@ export default function SettingsPage() {
                     Session management
                   </h3>
                   <p className="mt-2 text-sm leading-6 text-gray-500 dark:text-gray-400">
-                    Automatic logout, session expiry, and access controls will be configured with the authentication system.
+                    Automatic logout, session expiry, and password management
+                    should be implemented through the authentication system.
                   </p>
                 </div>
               </div>
@@ -530,16 +816,22 @@ export default function SettingsPage() {
               <div className="space-y-6">
                 <SectionHeading
                   title="Data & backup"
-                  description="Understand where settings are stored and how backups will work."
+                  description="Understand where your application settings and business data are stored."
                 />
 
                 <div className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
-                  <Database size={24} className="text-emerald-700 dark:text-emerald-400" />
+                  <Database
+                    size={24}
+                    className="text-emerald-700 dark:text-emerald-400"
+                  />
                   <h3 className="mt-3 text-sm font-semibold text-gray-900 dark:text-white">
                     Database backup
                   </h3>
                   <p className="mt-2 text-sm leading-6 text-gray-500 dark:text-gray-400">
-                    Product and sales data belong in MySQL. A proper backup feature should create a database backup on the server and provide a controlled restore process.
+                    Product, inventory, sales, user, and store configuration
+                    data belong in MySQL. A backup feature should create a
+                    database backup on the server and provide a controlled
+                    restore process.
                   </p>
                   <p className="mt-3 text-xs text-amber-700 dark:text-amber-300">
                     Database backup and restore are not implemented yet.
@@ -548,17 +840,19 @@ export default function SettingsPage() {
 
                 <div className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
                   <h3 className="text-sm font-semibold text-gray-900 dark:text-white">
-                    Reset browser settings
+                    Reset browser preferences
                   </h3>
                   <p className="mt-2 text-sm leading-6 text-gray-500 dark:text-gray-400">
-                    Restore this page's store and preference fields to their default values.
+                    Restore this device's appearance and alert preferences.
+                    Store information and account details in MySQL will not
+                    be changed.
                   </p>
                   <button
                     type="button"
                     onClick={resetSettings}
                     className="mt-4 rounded-xl border border-red-200 px-4 py-2 text-sm font-medium text-red-700 transition hover:bg-red-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950"
                   >
-                    Reset settings
+                    Reset browser preferences
                   </button>
                 </div>
               </div>
@@ -567,26 +861,35 @@ export default function SettingsPage() {
 
           <div className="flex flex-col gap-3 border-t border-gray-100 bg-gray-50/70 p-5 dark:border-gray-800 dark:bg-gray-900/50 sm:flex-row sm:items-center sm:justify-between sm:px-7">
             <div className="text-sm" aria-live="polite">
-              {storageError ? (
-                <span className="text-red-600 dark:text-red-400">{storageError}</span>
+              {errorMessage ? (
+                <span role="alert" className="text-red-600 dark:text-red-400">
+                  {errorMessage}
+                </span>
               ) : saved ? (
                 <span className="inline-flex items-center gap-2 font-medium text-emerald-700 dark:text-emerald-400">
                   <Check size={16} />
-                  Settings saved in this browser
+                  Settings saved successfully
                 </span>
               ) : (
                 <span className="text-gray-500 dark:text-gray-400">
-                  Remember to save your changes.
+                  {loading
+                    ? "Loading settings..."
+                    : `Save changes to ${section?.label.toLowerCase() ?? "settings"}.`}
                 </span>
               )}
             </div>
 
             <button
               type="submit"
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 focus:outline-none focus:ring-4 focus:ring-emerald-500/20"
+              disabled={loading || saving}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 focus:outline-none focus:ring-4 focus:ring-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              <Save size={17} />
-              Save changes
+              {saving ? (
+                <LoaderCircle size={17} className="animate-spin" />
+              ) : (
+                <Save size={17} />
+              )}
+              {saving ? "Saving..." : "Save changes"}
             </button>
           </div>
         </form>
