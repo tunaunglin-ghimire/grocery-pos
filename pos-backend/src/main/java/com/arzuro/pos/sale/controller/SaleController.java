@@ -19,6 +19,13 @@ import java.time.LocalDate;
 @RequestMapping("/api/sales")
 public class SaleController {
 
+    /*
+    *   POST /api/sales/{id}/cancel
+    *   GET /api/sales/{id}/receipt
+    *   Idempotency key on sale creation to prevent duplicate sales when a terminal retries after a timeout.
+    *   Refund/return endpoints with line-level quantities and stock/cash reversal rules.
+     */
+
     private final SaleService saleService;
 
     public SaleController(SaleService saleService) {

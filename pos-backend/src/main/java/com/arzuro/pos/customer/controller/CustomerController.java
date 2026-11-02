@@ -27,9 +27,10 @@ public class CustomerController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public CustomerResponse create(
-            @Valid @RequestBody CustomerRequest request
+            @Valid @RequestBody CustomerRequest request,
+            @Valid String actor
     ) {
-        return customerService.create(request);
+        return customerService.create(request,actor);
     }
 
     @GetMapping
@@ -62,8 +63,9 @@ public class CustomerController {
     @PutMapping("/{id}")
     public CustomerResponse update(
             @PathVariable Long id,
-            @Valid @RequestBody CustomerRequest request
+            @Valid @RequestBody CustomerRequest request,
+            @Valid String actor
     ) {
-        return customerService.update(id, request);
+        return customerService.update(id, request,actor);
     }
 }

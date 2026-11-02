@@ -24,7 +24,8 @@ public record SaleResponse(
         String customerName,
         BigDecimal amountPaid,
         BigDecimal amountDue,
-        PaymentStatus paymentStatus
+        PaymentStatus paymentStatus,
+        BigDecimal changeGiven
 ) {
     public record SaleItemResponse(
             Long productId,

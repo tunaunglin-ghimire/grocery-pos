@@ -12,7 +12,7 @@ public record StoreSettingsRequest(
         boolean taxEnabled,
         @NotNull @DecimalMin("0.00") @DecimalMax("100.00")
         BigDecimal taxRate,
-        @NotBlank @Pattern(regexp = "CASH|MOBILE_PAY|CARD")
+        @NotBlank @Pattern(regexp = "CASH|KBZPAY|CARD")
         String defaultPayment,
         @Min(0) @Max(100000) int lowStockThreshold
 ) {}

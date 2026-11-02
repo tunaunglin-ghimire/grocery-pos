@@ -1,5 +1,6 @@
 package com.arzuro.pos.sale.service;
 
+import com.arzuro.pos.audit.service.AuditService;
 import com.arzuro.pos.common.enums.PaymentMethod;
 import com.arzuro.pos.common.enums.PaymentStatus;
 import com.arzuro.pos.sale.dto.PaymentResponse;
@@ -25,15 +26,18 @@ public class DebtService {
     private final SaleRepository saleRepository;
     private final SalePaymentRepository paymentRepository;
     private final UserRepository userRepository;
+    private final AuditService auditService;
 
     public DebtService(
             SaleRepository saleRepository,
             SalePaymentRepository paymentRepository,
-            UserRepository userRepository
+            UserRepository userRepository,
+            AuditService auditService
     ) {
         this.saleRepository = saleRepository;
         this.paymentRepository = paymentRepository;
         this.userRepository = userRepository;
+        this.auditService = auditService;
     }
 
     @Transactional
@@ -114,6 +118,9 @@ public class DebtService {
         );
 
         saleRepository.save(sale);
+        auditService.record(username, "DEBT_REPAYMENT_RECORDED", sale.getReceiptNumber(),
+                "Amount=" + amount.toPlainString() + "; method=" + request.paymentMethod()
+                        + "; remainingDue=" + newAmountDue.toPlainString(), "payment");
 
         return new PaymentResponse(
                 payment.getId(),

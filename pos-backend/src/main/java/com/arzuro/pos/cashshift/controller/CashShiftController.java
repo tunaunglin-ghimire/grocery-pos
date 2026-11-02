@@ -9,6 +9,7 @@ import com.arzuro.pos.cashshift.entity.CashShift;
 import com.arzuro.pos.cashshift.service.CashShiftService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import com.arzuro.pos.cashshift.dto.CashShiftResponse;
@@ -66,6 +67,7 @@ public class CashShiftController {
     }
 
     @GetMapping("/current")
+    @PreAuthorize("hasRole('ADMIN')")
     public CashShiftResponse getCurrentShift(
             Authentication authentication) {
 
@@ -75,6 +77,7 @@ public class CashShiftController {
     }
 
     @GetMapping("/{id}/movements")
+    @PreAuthorize("hasRole('ADMIN')")
     public List<CashMovementResponse> getShiftMovements(
             @PathVariable Long id,
             Authentication authentication) {

@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
@@ -27,6 +28,9 @@ public class Customer {
 
     @Column(length = 500)
     private String notes;
+
+    @Column(nullable = false)
+    private BigDecimal creditLimit;
 
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;

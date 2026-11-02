@@ -14,11 +14,16 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/products")
-@CrossOrigin(origins = {
-        "http://localhost:5173",
-        "http://localhost:5174"
-})
 public class ProductController {
+
+/*
+*   GET /api/products/search?q=rice&page=0&size=20
+*   GET /api/products/lookup?barcode=...
+*   PATCH /api/products/{id}/active
+*   GET /api/products/{id}/stock-history
+*   POST /api/products/{id}/price-history
+* expiry/batch tracking
+ */
 
     private final ProductService productService;
     public ProductController(ProductService productService){

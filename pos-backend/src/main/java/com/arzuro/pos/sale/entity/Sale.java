@@ -74,9 +74,14 @@ public class Sale {
     @Column(nullable = false, precision = 14, scale = 2)
     private BigDecimal amountDue = BigDecimal.ZERO;
 
+    @Column(nullable = false, precision = 14, scale = 2,
+            columnDefinition = "DECIMAL(14,2) DEFAULT 0.00")
+    private BigDecimal changeGiven = BigDecimal.ZERO;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private PaymentStatus paymentStatus = PaymentStatus.UNPAID;
+
 
     @PrePersist
     protected void onCreate() {

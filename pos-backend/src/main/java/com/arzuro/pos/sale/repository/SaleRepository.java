@@ -22,6 +22,12 @@ public interface SaleRepository extends JpaRepository<Sale, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT s FROM Sale s WHERE s.id = :id")
     Optional<Sale> findByIdForUpdate(@Param("id") Long id);
+
+    // Locking read avoids a stale REPEATABLE_READ snapshot during credit-limit checks.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM Sale s WHERE s.customer.id = :customerId ORDER BY s.id")
+    List<Sale> findCustomerSalesForUpdate(@Param("customerId") Long customerId);
+
     @Query("""
     SELECT COALESCE(SUM(s.amountDue), 0)
     FROM Sale s

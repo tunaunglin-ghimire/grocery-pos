@@ -6,6 +6,7 @@ import com.arzuro.pos.inventory.service.InventoryService;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
@@ -60,10 +61,11 @@ public class InventoryController {
         return inventoryService.getLowStockProducts();
     }
     @GetMapping("/summary")
+    @PreAuthorize("hasRole('ADMIN')")
     public InventorySummaryResponse getInventorySummary() {
         return inventoryService.getInventorySummary();
     }
-
+    @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/movements")
     public Page<StockMovementResponse> getMovements(
             @RequestParam(required = false) Long productId,

@@ -1,5 +1,6 @@
 package com.arzuro.pos.customer.service;
 
+import com.arzuro.pos.audit.service.AuditService;
 import com.arzuro.pos.customer.dto.CustomerRequest;
 import com.arzuro.pos.customer.dto.CustomerResponse;
 import com.arzuro.pos.customer.entity.Customer;
@@ -15,17 +16,21 @@ import java.util.List;
 public class CustomerService {
 
     private final CustomerRepository customerRepository;
+    private final AuditService auditService;
 
-    public CustomerService(CustomerRepository customerRepository) {
+    public CustomerService(CustomerRepository customerRepository, AuditService auditService) {
         this.customerRepository = customerRepository;
+        this.auditService = auditService;
     }
 
     @Transactional
-    public CustomerResponse create(CustomerRequest request) {
+    public CustomerResponse create(CustomerRequest request,String actor) {
         Customer customer = new Customer();
         applyRequest(customer, request);
-
-        return toResponse(customerRepository.save(customer));
+        Customer saved = customerRepository.saveAndFlush(customer);
+        auditService.record(actor, "CUSTOMER_CREATED", "Customer " + saved.getId(),
+                "Credit limit=" + saved.getCreditLimit(), "customer");
+        return toResponse(saved);
     }
 
     @Transactional(readOnly = true)
@@ -58,15 +63,23 @@ public class CustomerService {
     }
 
     @Transactional
-    public CustomerResponse update(Long id, CustomerRequest request) {
+    public CustomerResponse update(Long id, CustomerRequest request,String actor) {
         Customer customer = customerRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Customer not found"
                 ));
 
+        java.math.BigDecimal oldCreditLimit = customer.getCreditLimit();
         applyRequest(customer, request);
-
-        return toResponse(customerRepository.save(customer));
+        Customer saved = customerRepository.saveAndFlush(customer);
+        if (!java.util.Objects.equals(oldCreditLimit, saved.getCreditLimit())) {
+            auditService.record(actor, "CUSTOMER_CREDIT_LIMIT_CHANGED", "Customer " + id,
+                    "Old limit=" + oldCreditLimit + "; new limit=" + saved.getCreditLimit(), "customer");
+        } else {
+            auditService.record(actor, "CUSTOMER_UPDATED", "Customer " + id,
+                    "Customer profile updated", "customer");
+        }
+        return toResponse(saved);
     }
 
     private void applyRequest(
@@ -77,6 +90,10 @@ public class CustomerService {
         customer.setPhoneNumber(normalize(request.phoneNumber()));
         customer.setAddress(normalize(request.address()));
         customer.setNotes(normalize(request.notes()));
+        // Preserve an existing limit when an older frontend omits the new field.
+        if (request.creditLimit() != null) {
+            customer.setCreditLimit(request.creditLimit());
+        }
     }
 
     private String normalize(String value) {
@@ -92,6 +109,7 @@ public class CustomerService {
                 customer.getPhoneNumber(),
                 customer.getAddress(),
                 customer.getNotes(),
+                customer.getCreditLimit(),
                 customer.getCreatedAt()
         );
     }

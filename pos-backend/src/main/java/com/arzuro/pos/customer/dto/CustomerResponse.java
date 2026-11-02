@@ -1,5 +1,6 @@
 package com.arzuro.pos.customer.dto;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 public record CustomerResponse(
@@ -8,5 +9,6 @@ public record CustomerResponse(
         String phoneNumber,
         String address,
         String notes,
+        BigDecimal creditLimit,
         LocalDateTime createdAt
 ) {}
