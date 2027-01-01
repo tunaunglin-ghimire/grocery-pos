@@ -94,7 +94,7 @@ public class SaleService {
             customer = customerRepository.findByIdForUpdate(request.customerId())
                     .orElseThrow(() -> new ResponseStatusException(
                             HttpStatus.NOT_FOUND,
-                            "Customer not found: "+ request.customerId()
+                             "Customer not found: "+ request.customerId()
                     ));
         }
 
